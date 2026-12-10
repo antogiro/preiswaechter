@@ -85,6 +85,11 @@ def main() -> None:
     bp_xlsx = build_best_price_excel(bp.matched_only)
     assert len(bp_xlsx) > 2000
 
+    # Verify EK cascading discount chain (Rabatt 1 & Rabatt 2)
+    from core.analyzer import apply_ek_discounts
+    d_cfg = MarginConfig(ek_discount1_pct=20.0, ek_discount2_pct=5.0)
+    assert apply_ek_discounts(100.0, d_cfg) == 76.0, "Cascading EK discount calculation failed!"
+
     # Verify pdfplumber is available
     import pdfplumber
     assert pdfplumber is not None

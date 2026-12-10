@@ -29,6 +29,8 @@ class MarginConfig:
     shipping_cost_net: float = 4.50      # Average outbound shipping / handling cost (net)
     rounding_mode: str = ".90"           # ".90", ".99", ".95", "none"
     prices_are_gross: bool = False       # Whether supplier list prices include VAT
+    ek_discount1_pct: float = 0.0        # Cascading supplier discount 1 (%)
+    ek_discount2_pct: float = 0.0        # Cascading supplier discount 2 (%)
 
 
 @dataclass
@@ -100,15 +102,28 @@ def psychological_round(price_gross: float, mode: str) -> float:
     return round(candidate, 2)
 
 
+def apply_ek_discounts(price: Optional[float], cfg: MarginConfig) -> Optional[float]:
+    """Apply cascading supplier discounts (EK Liste - Rabatt 1 - Rabatt 2 = EK Netto)."""
+    if price is None or pd.isna(price):
+        return None
+    val = float(price)
+    if cfg.prices_are_gross:
+        val = val / (1.0 + cfg.vat_pct / 100.0)
+    if cfg.ek_discount1_pct > 0:
+        val = val * (1.0 - cfg.ek_discount1_pct / 100.0)
+    if cfg.ek_discount2_pct > 0:
+        val = val * (1.0 - cfg.ek_discount2_pct / 100.0)
+    return round(val, 4)
+
+
 def calculate_recommended_vk(ek_net: Optional[float], cfg: MarginConfig) -> Optional[float]:
     """
-    Calculate recommended gross selling price (VK Brutto) so that after VAT,
-    marketplace fees (charged on gross), and net shipping, the target net margin holds.
+    Calculate recommended gross selling price (VK Brutto) from effective EK Netto
+    so that after VAT, marketplace fees (charged on gross), and net shipping,
+    the target net margin holds.
     """
     if ek_net is None or pd.isna(ek_net) or ek_net <= 0:
         return None
-    if cfg.prices_are_gross:
-        ek_net = ek_net / (1.0 + cfg.vat_pct / 100.0)
 
     # Margin & fee denominator:
     # Net revenue = VK_net = VK_gross / (1 + vat)
@@ -169,7 +184,13 @@ def run_analysis(
         merged["ean_new"].fillna("") != "", merged["ean_old"].fillna("")
     )
 
-    # Price diff calculations
+    # Keep raw list prices and compute effective net EK after cascading Rabatt 1 & Rabatt 2
+    merged["list_price_old"] = merged["price_old"]
+    merged["list_price_new"] = merged["price_new"]
+    merged["price_old"] = merged["list_price_old"].map(lambda p: apply_ek_discounts(p, margin_cfg))
+    merged["price_new"] = merged["list_price_new"].map(lambda p: apply_ek_discounts(p, margin_cfg))
+
+    # Price diff calculations (based on effective EK Netto)
     merged["diff_eur"] = merged["price_new"] - merged["price_old"]
     merged["diff_pct"] = (
         (merged["price_new"] - merged["price_old"]) / merged["price_old"] * 100.0

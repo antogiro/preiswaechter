@@ -191,6 +191,25 @@ with st.sidebar:
         index=0,
     )
     prices_are_gross = st.checkbox("Lieferantenpreise sind bereits Brutto", value=False)
+    dc_r1, dc_r2 = st.columns(2)
+    with dc_r1:
+        ek_discount1 = st.number_input(
+            "EK-Rabatt 1 (%)",
+            min_value=0.0,
+            max_value=80.0,
+            value=float(loaded_profile.get("ek_discount1_pct", 0.0)) if loaded_profile else 0.0,
+            step=1.0,
+        )
+    with dc_r2:
+        ek_discount2 = st.number_input(
+            "EK-Rabatt 2 (%)",
+            min_value=0.0,
+            max_value=80.0,
+            value=float(loaded_profile.get("ek_discount2_pct", 0.0)) if loaded_profile else 0.0,
+            step=1.0,
+        )
+    if ek_discount1 > 0 or ek_discount2 > 0:
+        st.caption(f"Rabattkette aktiv: Listen-EK − {ek_discount1:.1f} % − {ek_discount2:.1f} % = EK Netto")
 
     st.divider()
     st.subheader("3. Datenfehler-Sensitivität")
@@ -450,6 +469,8 @@ with st.expander("⚙️ Spalten-Zuordnung prüfen & als Lieferanten-Profil spei
                     "target_margin_pct": target_margin,
                     "marketplace_fee_pct": mp_fee,
                     "shipping_cost_net": shipping_net,
+                    "ek_discount1_pct": ek_discount1,
+                    "ek_discount2_pct": ek_discount2,
                 },
             )
             st.success(f"Profil '{supplier_name.strip()}' gespeichert!")
@@ -462,6 +483,8 @@ margin_cfg = MarginConfig(
     shipping_cost_net=shipping_net,
     rounding_mode=rounding_mode,
     prices_are_gross=prices_are_gross,
+    ek_discount1_pct=ek_discount1,
+    ek_discount2_pct=ek_discount2,
 )
 
 result = run_analysis(
