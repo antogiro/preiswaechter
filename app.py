@@ -92,9 +92,6 @@ def _track_once(event_key: str, message: str) -> None:
         send_anonymous_event(message, webhook_url=_get_webhook_url())
 
 
-_track_once("visit", "👀 Neuer Besucher auf PreisWächter")
-
-
 def _kpi_card(label: str, value: str, sub: str = "", tone: str = "") -> str:
     tone_cls = f"kpi-{tone}" if tone else ""
     return (
