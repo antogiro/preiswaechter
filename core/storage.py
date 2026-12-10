@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -119,6 +120,32 @@ def add_waitlist_entry(
             return True
     except Exception:
         return False
+
+
+def send_anonymous_event(message: str, webhook_url: Optional[str] = None) -> None:
+    """Fire-and-forget anonymous usage ping to Discord/webhook without blocking the UI."""
+    target_url = (webhook_url or os.environ.get("WAITLIST_WEBHOOK_URL", "")).strip()
+    if not target_url:
+        return
+
+    def _post() -> None:
+        try:
+            req = urllib.request.Request(
+                target_url,
+                data=json.dumps({"content": message}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": "PreisWaechter/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=4):
+                pass
+        except Exception:
+            pass
+
+    threading.Thread(target=_post, daemon=True).start()
 
 
 def get_waitlist_count() -> int:

@@ -30,6 +30,7 @@ from core.storage import (
     list_profiles,
     load_profile,
     save_profile,
+    send_anonymous_event,
 )
 from scripts.generate_demo_data import generate_demo_files
 
@@ -74,6 +75,24 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+
+def _get_webhook_url() -> str | None:
+    try:
+        return st.secrets.get("WAITLIST_WEBHOOK_URL", None)
+    except Exception:
+        return None
+
+
+def _track_once(event_key: str, message: str) -> None:
+    """Send an anonymous event ping at most once per browser session."""
+    seen = st.session_state.setdefault("_tracked_events", set())
+    if event_key not in seen:
+        seen.add(event_key)
+        send_anonymous_event(message, webhook_url=_get_webhook_url())
+
+
+_track_once("visit", "👀 Neuer Besucher auf PreisWächter")
 
 
 def _kpi_card(label: str, value: str, sub: str = "", tone: str = "") -> str:
@@ -258,6 +277,7 @@ if app_mode == "🏆 Multi-Lieferanten Bestpreis-Finder":
         st.write("")
         if st.button("🚀 Demo: 2 Großhändler", type="primary", width="stretch"):
             st.session_state["use_multi_demo"] = True
+            _track_once("demo_multi", "🚀 Demo gestartet (Bestpreis-Finder)")
         if st.session_state["use_multi_demo"] and st.button("Demo zurücksetzen", width="stretch", key="reset_multi"):
             st.session_state["use_multi_demo"] = False
             st.rerun()
@@ -265,6 +285,8 @@ if app_mode == "🏆 Multi-Lieferanten Bestpreis-Finder":
     raw_supplier_files: list[tuple[str, bytes, str]] = []
     if multi_uploads and len(multi_uploads) >= 2:
         st.session_state["use_multi_demo"] = False
+        exts = ", ".join(sorted({Path(uf.name).suffix.lower() for uf in multi_uploads}))
+        _track_once("upload_multi", f"📂 Echte Listen hochgeladen (Bestpreis-Finder: {len(multi_uploads)} Dateien, {exts})")
         for uf in multi_uploads:
             clean_label = Path(uf.name).stem.replace("_", " ").title()
             raw_supplier_files.append((clean_label, uf.getvalue(), uf.name))
@@ -358,6 +380,8 @@ if app_mode == "🏆 Multi-Lieferanten Bestpreis-Finder":
             file_name="preiswaechter_bestpreis_vergleich.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             type="primary",
+            on_click=_track_once,
+            args=("dl_bp_excel", "⬇️ Export geladen: Bestpreis-Excel"),
         )
     _render_waitlist_box("waitlist_form_multi")
     st.stop()
@@ -378,6 +402,7 @@ with col_demo:
     st.write("")
     if st.button("🚀 Demo-Listen laden", type="primary", width="stretch"):
         st.session_state["use_demo"] = True
+        _track_once("demo_diff", "🚀 Demo gestartet (Preis-Wächter Alt vs. Neu)")
     if st.session_state["use_demo"] and st.button("Demo zurücksetzen", width="stretch"):
         st.session_state["use_demo"] = False
         st.rerun()
@@ -386,6 +411,8 @@ if old_upload and new_upload:
     st.session_state["use_demo"] = False
     old_bytes, old_name = old_upload.getvalue(), old_upload.name
     new_bytes, new_name = new_upload.getvalue(), new_upload.name
+    ext_info = f"{Path(old_name).suffix.lower()} + {Path(new_name).suffix.lower()}"
+    _track_once("upload_diff", f"📂 Echte Preislisten hochgeladen (Preis-Wächter: {ext_info})")
 elif st.session_state["use_demo"]:
     demo_dir = Path(__file__).resolve().parent / "demo_data"
     p_old = demo_dir / "lieferant_alt_oktober.xlsx"
@@ -758,6 +785,8 @@ with tab_export:
             mime="text/csv",
             type="primary",
             width="stretch",
+            on_click=_track_once,
+            args=(f"dl_plat_{target_platform}", f"⬇️ Export geladen: {target_platform}-CSV"),
         )
         st.caption(f"Passendes Spalten- & Zahlenformat für {target_platform}, EAN-Text-sicher.")
     with dc2:
@@ -767,6 +796,8 @@ with tab_export:
             file_name=f"vk_update_{supplier_name.lower().replace(' ', '_')}.csv",
             mime="text/csv",
             width="stretch",
+            on_click=_track_once,
+            args=("dl_vk_csv", "⬇️ Export geladen: VK-Update-CSV"),
         )
         st.caption("Neue psychologisch gerundete Ziel-VKs für alle verteuerten Artikel.")
     with dc3:
@@ -776,6 +807,8 @@ with tab_export:
             file_name=f"preiswaechter_report_{supplier_name.lower().replace(' ', '_')}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             width="stretch",
+            on_click=_track_once,
+            args=("dl_excel", "⬇️ Export geladen: Excel-Report"),
         )
         st.caption("Farbig formatierter Multi-Tab-Bericht für Einkauf & Geschäftsführung.")
 
