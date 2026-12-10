@@ -108,7 +108,11 @@ def add_waitlist_entry(
         req = urllib.request.Request(
             target_url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "PreisWaechter/1.0",
+            },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5):
